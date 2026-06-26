@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Vaultaris Demo{% endblock %}
+
+{% block nav_actions %}
+  <a href="/" class="btn btn-ghost btn-sm">← Home</a>
+  <form method="post" action="/logout" style="margin:0">
+    <button type="submit" class="btn btn-danger btn-sm">Sign out</button>
+  </form>
+{% endblock %}
+
+{% block head %}
+<style>
+  .page { max-width:1120px; margin:0 auto; padding:32px 24px 64px }
+  .page-header { margin-bottom:24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px }
+  .page-title { font-size:20px; letter-spacing:-.02em }
+  .grid-2 { display:grid; grid-template-columns:300px 1fr; gap:16px; align-items:start }
+  .grid-1 { display:grid; grid-template-columns:1fr; gap:16px }
+  @media(max-width:780px){ .grid-2 { grid-template-columns:1fr } }
+
+  /* Profile */
+  .profile-card { background:var(--bg-raised); border:1px solid var(--border); border-radius:var(--radius-lg); overflow:hidden }
+  .profile-top { padding:20px; border-bottom:1px solid var(--border-subtle); text-align:center;
+                 background:linear-gradient(to bottom, var(--aurora-wash-1), transparent) }
+  .avatar { width:56px; height:56px; border-radius:50%; background:var(--aurora-gradient);
+             display:flex; align-items:center; justify-content:center;
+             font-family:var(--font-display); font-size:20px; font-weight:700; color:#050608;
+             margin:0 auto 10px; box-shadow:0 0 20px -4px rgba(127,255,212,.35) }
+  .profile-name { font-size:15px; font-weight:600; margin-bottom:2px }
+  .profile-email { font-size:12px; color:var(--fg-3) }
+  .profile-body { padding:16px }
+  .profile-row { padding:8px 0; border-bottom:1px solid var(--border-subtle) }
+  .profile-row:last-child { border-bottom:none }
+  .plabel { font-size:10px; font-family:var(--font-mono); letter-spacing:.12em; text-transform:uppercase; color:var(--fg-3); margin-bottom:2px }
+  .pval { font-size:12px; font-family:var(--font-mono); color:var(--fg-2); word-break:break-all }
+  .live-dot { display:flex; align-items:center; gap:6px; padding:8px 12px; margin:12px 16px 0;
+               border-radius:var(--radius-md); background:rgba(74,222,128,.08); border:1px solid rgba(74,222,128,.2);
+               font-size:12px; color:#4ADE80 }
+  .pulse { width:6px; height:6px; border-radius:50%; background:#4ADE80; box-shadow:0 0 6px rgba(74,222,128,.6);
+            flex-shrink:0; animation:pulse 2s ease-in-out infinite }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Cards */
+  .card { background:var(--bg-raised); border:1px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; margin-bottom:16px }
+  .card-header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border-subtle) }
+  .card-title { font-size:13px; font-weight:600; letter-spacing:-.01em }
+  .card-body { padding:16px }
+
+  /* Tag clouds */
+  .tag-cloud { display:flex; flex-wrap:wrap; gap:6px }
+  .tag { display:inline-flex; align-items:center; padding:3px 10px; border-radius:var(--radius-md);
+          font-family:var(--font-mono); font-size:11px; font-weight:500 }
+  .tag-role { background:rgba(129,140,248,.12); color:var(--aurora-indigo); border:1px solid rgba(129,140,248,.25) }
+  .tag-perm { background:rgba(96,165,250,.12); color:var(--aurora-blue); border:1px solid rgba(96,165,250,.25) }
+  .tag-group { background:rgba(127,255,212,.08); color:var(--aurora-mint); border:1px solid rgba(127,255,212,.2) }
+  .tag-scope { background:var(--bg-panel); color:var(--fg-3); border:1px solid var(--border-subtle) }
+  .empty-hint { font-size:12px; color:var(--fg-4); font-style:italic }
+
+  /* Protected routes nav */
+  .route-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px }
+  .route-card { display:flex; flex-direction:column; gap:6px; padding:14px;
+                border-radius:var(--radius-lg); border:1px solid var(--border);
+                text-decoration:none; transition:border-color 140ms, background 140ms }
+  .route-card.allowed { background:var(--bg-raised) }
+  .route-card.allowed:hover { border-color:rgba(127,255,212,.3); background:var(--bg-hover); text-decoration:none }
+  .route-card.denied { background:var(--bg-panel); opacity:.6; cursor:not-allowed }
+  .route-icon { font-size:18px }
+  .route-name { font-size:13px; font-weight:600; color:var(--fg-1) }
+  .route-gate { font-size:11px; font-family:var(--font-mono) }
+  .route-gate.ok { color:var(--ok) }
+  .route-gate.no { color:var(--danger) }
+  .route-note { font-size:11px; color:var(--fg-3) }
+
+  /* Token */
+  .token-pre { background:var(--bg-panel); border:1px solid var(--border-subtle); border-radius:var(--radius-md);
+                padding:10px 12px; font-family:var(--font-mono); font-size:12px; color:var(--aurora-mint);
+                word-break:break-all; line-height:1.5 }
+  .claims-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:12px }
+  .claim { background:var(--bg-panel); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:8px 10px }
+  .ck { font-size:10px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--fg-3); margin-bottom:2px }
+  .cv { font-size:12px; font-family:var(--font-mono); color:var(--fg-1) }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="border-bottom:1px solid var(--border-subtle); background:var(--bg-edge); padding:14px 24px">
+  <div style="max-width:1120px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px">
+    <div>
+      <div style="font-size:10px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--fg-3); margin-bottom:2px">Authenticated</div>
+      <h2 style="font-size:18px; letter-spacing:-.02em">Welcome, {{ display_name }}</h2>
+    </div>
+    <span class="badge badge-ok">● Live session</span>
+  </div>
+</div>
+
+<div class="page">
+  <div class="grid-2">
+
+    <!-- Profile sidebar -->
+    <div>
+      <div class="profile-card">
+        <div class="profile-top">
+          <div class="avatar">{{ initials }}</div>
+          <div class="profile-name">{{ display_name }}</div>
+          {% if user.email %}<div class="profile-email">{{ user.email }}</div>{% endif %}
+        </div>
+        <div class="profile-body">
+          <div class="profile-row">
+            <div class="plabel">Subject</div>
+            <div class="pval">{{ user.sub }}</div>
+          </div>
+          {% if user.preferred_username %}
+          <div class="profile-row">
+            <div class="plabel">Username</div>
+            <div class="pval">{{ user.preferred_username }}</div>
+          </div>
+          {% endif %}
+          {% if user.email %}
+          <div class="profile-row">
+            <div class="plabel">Email verified</div>
+            <div class="pval">
+              {% if user.email_verified %}<span style="color:var(--ok)">✓ yes</span>
+              {% else %}<span style="color:var(--warn)">⚠ no</span>{% endif %}
+            </div>
+          </div>
+          {% endif %}
+          {% if tenant_id %}
+          <div class="profile-row">
+            <div class="plabel">Tenant ID</div>
+            <div class="pval">{{ tenant_id }}</div>
+          </div>
+          {% endif %}
+        </div>
+        <div class="live-dot" style="margin-bottom:14px">
+          <span class="pulse"></span>Connected to vaultaris
+        </div>
+      </div>
+    </div>
+
+    <!-- Main column -->
+    <div class="grid-1">
+
+      <!-- Roles / Permissions / Groups -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Identity Claims</span>
+          <span class="badge badge-aurora">from vaultaris userinfo</span>
+        </div>
+        <div class="card-body" style="display:grid; gap:14px">
+
+          <div>
+            <div style="font-size:11px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--fg-3); margin-bottom:8px">Roles</div>
+            <div class="tag-cloud">
+              {% if user.roles %}
+                {% for role in user.roles %}
+                  <span class="tag tag-role">{{ role }}</span>
+                {% endfor %}
+              {% else %}
+                <span class="empty-hint">no roles assigned — add them in vaultaris</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:11px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--fg-3); margin-bottom:8px">Permissions</div>
+            <div class="tag-cloud">
+              {% if user.permissions %}
+                {% for perm in user.permissions %}
+                  <span class="tag tag-perm">{{ perm }}</span>
+                {% endfor %}
+              {% else %}
+                <span class="empty-hint">no permissions assigned</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:11px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--fg-3); margin-bottom:8px">Groups</div>
+            <div class="tag-cloud">
+              {% if user.groups %}
+                {% for group in user.groups %}
+                  <span class="tag tag-group">{{ group }}</span>
+                {% endfor %}
+              {% else %}
+                <span class="empty-hint">no groups</span>
+              {% endif %}
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Protected routes -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Protected Routes</span>
+          <span class="badge badge-blue">RBAC demo</span>
+        </div>
+        <div class="card-body">
+          <div class="route-grid">
+
+            {% if can_admin %}
+            <a href="/admin" class="route-card allowed">
+              <span class="route-icon">🔑</span>
+              <span class="route-name">/admin</span>
+              <span class="route-gate ok">✓ role:admin</span>
+              <span class="route-note">You have this role</span>
+            </a>
+            {% else %}
+            <div class="route-card denied">
+              <span class="route-icon">🔑</span>
+              <span class="route-name">/admin</span>
+              <span class="route-gate no">✗ role:admin</span>
+              <span class="route-note">Not assigned</span>
+            </div>
+            {% endif %}
+
+            {% if can_reports %}
+            <a href="/reports" class="route-card allowed">
+              <span class="route-icon">📊</span>
+              <span class="route-name">/reports</span>
+              <span class="route-gate ok">✓ reports:read</span>
+              <span class="route-note">You have this permission</span>
+            </a>
+            {% else %}
+            <div class="route-card denied">
+              <span class="route-icon">📊</span>
+              <span class="route-name">/reports</span>
+              <span class="route-gate no">✗ reports:read</span>
+              <span class="route-note">Not assigned</span>
+            </div>
+            {% endif %}
+
+            {% if can_settings %}
+            <a href="/settings" class="route-card allowed">
+              <span class="route-icon">⚙️</span>
+              <span class="route-name">/settings</span>
+              <span class="route-gate ok">✓ settings:write</span>
+              <span class="route-note">You have this permission</span>
+            </a>
+            {% else %}
+            <div class="route-card denied">
+              <span class="route-icon">⚙️</span>
+              <span class="route-name">/settings</span>
+              <span class="route-gate no">✗ settings:write</span>
+              <span class="route-note">Not assigned</span>
+            </div>
+            {% endif %}
+
+          </div>
+          <p style="margin-top:12px; font-size:12px; color:var(--fg-3)">
+            Assign <code>admin</code> role or <code>reports:read</code> / <code>settings:write</code>
+            permissions in vaultaris, then re-login to see the gates open.
+          </p>
+        </div>
+      </div>
+
+      <!-- Token -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Access Token</span>
+          <span class="badge badge-aurora">JWT · RS256</span>
+        </div>
+        <div class="card-body">
+          <div class="token-pre">{{ token_preview }}</div>
+          {% if scopes %}
+          <div class="tag-cloud" style="margin-top:10px">
+            {% for s in scopes %}<span class="tag tag-scope">{{ s }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if token_iat or token_exp %}
+          <div class="claims-grid">
+            {% if token_iat %}<div class="claim"><div class="ck">Issued</div><div class="cv">{{ token_iat }}</div></div>{% endif %}
+            {% if token_exp %}<div class="claim"><div class="ck">Expires</div><div class="cv">{{ token_exp }}</div></div>{% endif %}
+            <div class="claim"><div class="ck">Client</div><div class="cv">{{ client_id }}</div></div>
+            <div class="claim"><div class="ck">Grant</div><div class="cv">code+PKCE</div></div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}

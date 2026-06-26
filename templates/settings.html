@@ -1,0 +1,186 @@
+{% extends "base.html" %} {% block title %}Settings — Vaultaris Demo{% endblock
+%} {% block nav_actions %}
+<a href="/dashboard" class="btn btn-ghost btn-sm">← Dashboard</a>
+<form method="post" action="/logout" style="margin: 0">
+  <button type="submit" class="btn btn-danger btn-sm">Sign out</button>
+</form>
+{% endblock %} {% block head %}
+<style>
+  .page {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+  .gate-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: rgba(127, 255, 212, 0.06);
+    border: 1px solid rgba(127, 255, 212, 0.2);
+    border-radius: var(--radius-md);
+    margin-bottom: 24px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--aurora-mint);
+  }
+  .settings-form {
+    display: grid;
+    gap: 16px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field label {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-3);
+  }
+  .field input,
+  .field select {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    color: var(--fg-1);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 140ms;
+  }
+  .field input:focus,
+  .field select:focus {
+    border-color: var(--aurora-mint);
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .field-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %} {% block content %}
+<div class="page">
+  <div class="gate-banner">
+    <span>⚙️</span>
+    <span
+      >Access granted via <strong>permission:settings:write</strong> — verified
+      by vaultaris</span
+    >
+    <span style="margin-left: auto; color: var(--fg-3)"
+      >{{ display_name }}</span
+    >
+  </div>
+
+  <h2 style="font-size: 26px; letter-spacing: -0.025em; margin-bottom: 8px">
+    Settings
+  </h2>
+  <p style="color: var(--fg-2); margin-bottom: 24px">
+    Protected by <code>require_permission("settings:write")</code>. Read-only
+    users see a 403; only users with write permission land here.
+  </p>
+
+  <div
+    class="card"
+    style="
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    "
+  >
+    <div style="font-size: 13px; font-weight: 600; margin-bottom: 16px">
+      Tenant settings (mock)
+    </div>
+    <div class="settings-form">
+      <div class="field-row">
+        <div class="field">
+          <label>Session timeout</label>
+          <select>
+            <option>15 minutes</option>
+            <option selected>30 minutes</option>
+            <option>1 hour</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>MFA policy</label>
+          <select>
+            <option>Optional</option>
+            <option selected>Required for admins</option>
+            <option>Required for all</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Allowed redirect origins</label>
+        <input type="text" value="http://localhost:3000" readonly />
+      </div>
+      <div class="field">
+        <label>Token signing algorithm</label>
+        <select>
+          <option selected>RS256</option>
+          <option>ES256</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top: 16px; display: flex; gap: 8px">
+      <button
+        class="btn btn-primary btn-sm"
+        onclick="alert('Demo only — no changes saved')"
+      >
+        Save changes
+      </button>
+      <button class="btn btn-ghost btn-sm">Reset</button>
+    </div>
+  </div>
+
+  <div
+    style="
+      padding: 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+    "
+  >
+    <div
+      style="
+        font-size: 11px;
+        font-family: var(--font-mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--fg-3);
+        margin-bottom: 8px;
+      "
+    >
+      How this gate works
+    </div>
+    <pre
+      style="
+        margin: 0;
+        font-size: 12px;
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--fg-2);
+      "
+    >
+pub async fn settings(
+    state: web::Data&lt;AppState&gt;,
+    auth: AuthContext,
+) -&gt; Result&lt;HttpResponse, AppError&gt; {
+    auth.require_permission("settings:write")?;
+    render(&state, "settings.html", &ctx)
+}</pre
+    >
+  </div>
+</div>
+{% endblock %}
