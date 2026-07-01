@@ -4,15 +4,19 @@ use std::env;
 pub struct Config {
     pub host: String,
     pub port: u16,
-    /// Base URL of the running vaultaris instance, e.g. `http://localhost:3000`
+    /// Base URL of the running Vaultaris instance.
     pub vaultaris_url: String,
     pub client_id: String,
-    /// For confidential clients; omit for public PKCE-only clients.
+    /// Confidential clients only — omit for public PKCE-only clients.
     pub client_secret: Option<String>,
-    /// Must match the redirect URI registered in vaultaris.
+    /// Must match the redirect URI registered in Vaultaris.
     pub redirect_uri: String,
-    /// Arbitrary secret used to sign session cookies; any long random string.
+    /// Signs the session cookie. Any long random string.
     pub session_secret: String,
+    /// Tenant UUID used by the SDK's authoritative permission check
+    /// (`/settings` uses this). Optional — falls back to the fast-path
+    /// JWT claim check when unset.
+    pub demo_tenant_id: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -36,7 +40,6 @@ impl Config {
 
         let vaultaris_url =
             env::var("VAULTARIS_URL").map_err(|_| ConfigError::Missing("VAULTARIS_URL"))?;
-        // Validate eagerly so we surface bad config at startup.
         url::Url::parse(&vaultaris_url)?;
 
         Ok(Self {
@@ -49,24 +52,7 @@ impl Config {
                 .map_err(|_| ConfigError::Missing("REDIRECT_URI"))?,
             session_secret: env::var("SESSION_SECRET")
                 .map_err(|_| ConfigError::Missing("SESSION_SECRET"))?,
+            demo_tenant_id: env::var("DEMO_TENANT_ID").ok(),
         })
-    }
-
-    pub fn authorize_url(&self) -> String {
-        format!(
-            "{}/oauth/authorize",
-            self.vaultaris_url.trim_end_matches('/')
-        )
-    }
-
-    pub fn token_url(&self) -> String {
-        format!("{}/oauth/token", self.vaultaris_url.trim_end_matches('/'))
-    }
-
-    pub fn userinfo_url(&self) -> String {
-        format!(
-            "{}/oauth/userinfo",
-            self.vaultaris_url.trim_end_matches('/')
-        )
     }
 }

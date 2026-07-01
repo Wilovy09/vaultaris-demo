@@ -5,16 +5,15 @@ use tera::Context;
 
 use crate::auth::AuthContext;
 use crate::error::AppError;
-use crate::oidc::{
-    build_authorize_url, decode_jwt_payload, exchange_code, fetch_userinfo,
-    generate_pkce, generate_state,
-};
+use crate::oidc::{self, TokenSet, decode_jwt_payload};
 use crate::state::AppState;
 
 const SESSION_KEY_PKCE: &str = "pkce_verifier";
 const SESSION_KEY_STATE: &str = "oauth_state";
-const SESSION_KEY_TOKEN: &str = "access_token";
+const SESSION_KEY_TOKENS: &str = "tokens";
 const SESSION_KEY_USER: &str = "user_info";
+
+const SDK_VERSION: &str = "0.1.0";
 
 // ─── Public ───────────────────────────────────────────────────────────────────
 
@@ -23,13 +22,14 @@ pub async fn index(
     session: Session,
 ) -> Result<HttpResponse, AppError> {
     let logged_in = session
-        .get::<String>(SESSION_KEY_TOKEN)
+        .get::<TokenSet>(SESSION_KEY_TOKENS)
         .map_err(|e| AppError::Session(e.to_string()))?
         .is_some();
 
     let mut ctx = Context::new();
     ctx.insert("logged_in", &logged_in);
     ctx.insert("vaultaris_url", state.config.vaultaris_url.as_str());
+    ctx.insert("sdk_version", SDK_VERSION);
     render(&state, "index.html", &ctx)
 }
 
@@ -39,20 +39,18 @@ pub async fn login(
     state: web::Data<AppState>,
     session: Session,
 ) -> Result<HttpResponse, AppError> {
-    let pkce = generate_pkce();
-    let oauth_state = generate_state();
+    let begin = oidc::begin(&state.config)?;
 
     session
-        .insert(SESSION_KEY_PKCE, &pkce.verifier)
+        .insert(SESSION_KEY_PKCE, &begin.code_verifier)
         .map_err(|e| AppError::Session(e.to_string()))?;
     session
-        .insert(SESSION_KEY_STATE, &oauth_state)
+        .insert(SESSION_KEY_STATE, &begin.csrf_state)
         .map_err(|e| AppError::Session(e.to_string()))?;
 
-    let auth_url = build_authorize_url(&state.config, &oauth_state, &pkce)?;
     tracing::info!("redirecting to vaultaris authorize endpoint");
     Ok(HttpResponse::Found()
-        .append_header(("Location", auth_url))
+        .append_header(("Location", begin.url))
         .finish())
 }
 
@@ -78,25 +76,29 @@ pub async fn callback(
         .code
         .as_deref()
         .ok_or_else(|| AppError::TokenExchange("missing authorization code".into()))?;
-
-    let returned_state = query.state.as_deref().ok_or(AppError::OAuthStateMismatch)?;
+    let returned_state = query
+        .state
+        .as_deref()
+        .ok_or(AppError::OAuthStateMismatch)?;
     let expected_state = session
         .get::<String>(SESSION_KEY_STATE)
         .map_err(|e| AppError::Session(e.to_string()))?
         .ok_or(AppError::OAuthStateMismatch)?;
-
-    if returned_state != expected_state {
-        return Err(AppError::OAuthStateMismatch);
-    }
-
     let pkce_verifier = session
         .get::<String>(SESSION_KEY_PKCE)
         .map_err(|e| AppError::Session(e.to_string()))?
         .ok_or_else(|| AppError::Session("pkce_verifier missing from session".into()))?;
 
-    let access_token =
-        exchange_code(&state.http, &state.config, code, &pkce_verifier).await?;
-    let user_info = fetch_userinfo(&state.http, &state.config, &access_token).await?;
+    let tokens = oidc::exchange_code(
+        &state.vaultaris,
+        &state.config,
+        code,
+        &pkce_verifier,
+        &expected_state,
+        returned_state,
+    )
+    .await?;
+    let user_info = oidc::fetch_userinfo(&state.vaultaris, &tokens.access_token).await?;
 
     tracing::info!(
         sub = %user_info.sub,
@@ -107,7 +109,7 @@ pub async fn callback(
     );
 
     session
-        .insert(SESSION_KEY_TOKEN, &access_token)
+        .insert(SESSION_KEY_TOKENS, &tokens)
         .map_err(|e| AppError::Session(e.to_string()))?;
     session
         .insert(SESSION_KEY_USER, &user_info)
@@ -128,24 +130,26 @@ pub async fn logout(session: Session) -> HttpResponse {
         .finish()
 }
 
-// ─── Protected routes — any authenticated user ─────────────────────────────────
+// ─── Protected routes ────────────────────────────────────────────────────────
 
 pub async fn dashboard(
     state: web::Data<AppState>,
     auth: AuthContext,
 ) -> Result<HttpResponse, AppError> {
-    let jwt_claims = decode_jwt_payload(&auth.access_token);
-    let token_preview = format!("{}…", &auth.access_token[..auth.access_token.len().min(24)]);
+    let access_token = &auth.tokens.access_token;
+    let jwt_claims = decode_jwt_payload(access_token);
+    let token_preview = format!("{}…", &access_token[..access_token.len().min(24)]);
 
     let mut ctx = Context::new();
     ctx.insert("user", &auth.user);
     ctx.insert("initials", &auth.initials());
     ctx.insert("display_name", auth.display_name());
     ctx.insert("token_preview", &token_preview);
+    ctx.insert("token_expires_in", &auth.tokens.expires_in);
     ctx.insert("vaultaris_url", state.config.vaultaris_url.as_str());
     ctx.insert("client_id", state.config.client_id.as_str());
+    ctx.insert("sdk_version", SDK_VERSION);
 
-    // Navigation items: show which protected routes the user can access.
     ctx.insert("can_admin", &auth.has_role("admin"));
     ctx.insert("can_reports", &auth.has_permission("reports:read"));
     ctx.insert("can_settings", &auth.has_permission("settings:write"));
@@ -175,47 +179,57 @@ pub async fn dashboard(
     render(&state, "dashboard.html", &ctx)
 }
 
-// ─── Protected routes — role/permission guarded ────────────────────────────────
-
-/// Requires role `admin`. Demonstrates role-based access control.
+/// Requires role `admin` (JWT-claim fast path).
 pub async fn admin(
     state: web::Data<AppState>,
     auth: AuthContext,
 ) -> Result<HttpResponse, AppError> {
     auth.require_role("admin")?;
-
     let mut ctx = Context::new();
     ctx.insert("user", &auth.user);
     ctx.insert("initials", &auth.initials());
     ctx.insert("display_name", auth.display_name());
+    ctx.insert("sdk_version", SDK_VERSION);
     render(&state, "admin.html", &ctx)
 }
 
-/// Requires permission `reports:read`. Demonstrates permission-based access control.
+/// Requires permission `reports:read` (JWT-claim fast path).
 pub async fn reports(
     state: web::Data<AppState>,
     auth: AuthContext,
 ) -> Result<HttpResponse, AppError> {
     auth.require_permission("reports:read")?;
-
     let mut ctx = Context::new();
     ctx.insert("user", &auth.user);
     ctx.insert("initials", &auth.initials());
     ctx.insert("display_name", auth.display_name());
+    ctx.insert("sdk_version", SDK_VERSION);
     render(&state, "reports.html", &ctx)
 }
 
-/// Requires permission `settings:write`. Demonstrates permission-based access control.
+/// Requires permission `settings:write` — evaluated **authoritatively**
+/// against the Vaultaris server via the SDK. Falls back to the JWT-claim
+/// check when `DEMO_TENANT_ID` is not configured.
 pub async fn settings(
     state: web::Data<AppState>,
     auth: AuthContext,
 ) -> Result<HttpResponse, AppError> {
-    auth.require_permission("settings:write")?;
+    if state.config.demo_tenant_id.is_some() {
+        auth.require_permission_authoritative(&state, "settings", "write")
+            .await?;
+    } else {
+        auth.require_permission("settings:write")?;
+    }
 
     let mut ctx = Context::new();
     ctx.insert("user", &auth.user);
     ctx.insert("initials", &auth.initials());
     ctx.insert("display_name", auth.display_name());
+    ctx.insert("sdk_version", SDK_VERSION);
+    ctx.insert(
+        "authoritative_check",
+        &state.config.demo_tenant_id.is_some(),
+    );
     render(&state, "settings.html", &ctx)
 }
 

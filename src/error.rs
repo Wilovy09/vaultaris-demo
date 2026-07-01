@@ -5,9 +5,6 @@ pub enum AppError {
     #[error("template error: {0}")]
     Template(#[from] tera::Error),
 
-    #[error("http error: {0}")]
-    Http(#[from] reqwest::Error),
-
     #[error("session error: {0}")]
     Session(String),
 
@@ -20,12 +17,11 @@ pub enum AppError {
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
 
-    /// Redirects to /login; not a real error page.
+    /// Redirects to `/login`; not a real error page.
     #[error("not authenticated")]
     NotAuthenticated,
 
-    /// Access denied: the user is authenticated but missing a required role or
-    /// permission. Rendered as a 403 page with context about what was needed.
+    /// Rendered as a 403 page listing what was required vs. what the user holds.
     #[error("forbidden: requires {required}")]
     Forbidden {
         required: String,
