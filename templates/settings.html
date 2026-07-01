@@ -71,10 +71,20 @@
 <div class="page">
   <div class="gate-banner">
     <span>⚙️</span>
-    <span
-      >Access granted via <strong>permission:settings:write</strong> — verified
-      by vaultaris</span
-    >
+    {% if authoritative_check %}
+      <span
+        >Access granted via <strong>settings:write</strong> —
+        <em>authoritative</em> check via
+        <code style="background: transparent; border: none; color: var(--aurora-mint)">vaultaris-sdk</code>
+        against the live server</span
+      >
+    {% else %}
+      <span
+        >Access granted via <strong>permission:settings:write</strong> — JWT
+        claim fast-path (set <code>DEMO_TENANT_ID</code> for authoritative
+        checks)</span
+      >
+    {% endif %}
     <span style="margin-left: auto; color: var(--fg-3)"
       >{{ display_name }}</span
     >
@@ -84,8 +94,15 @@
     Settings
   </h2>
   <p style="color: var(--fg-2); margin-bottom: 24px">
-    Protected by <code>require_permission("settings:write")</code>. Read-only
-    users see a 403; only users with write permission land here.
+    Protected by
+    {% if authoritative_check %}
+    <code>require_permission_authoritative(&state, "settings", "write")</code>,
+    which calls the SDK's <code>check_permission</code> — server-side, fresh
+    every request. Cached JWT claims cannot lie here.
+    {% else %}
+    <code>require_permission("settings:write")</code>. Read-only users see a
+    403; only users with write permission land here.
+    {% endif %}
   </p>
 
   <div
@@ -177,10 +194,18 @@ pub async fn settings(
     state: web::Data&lt;AppState&gt;,
     auth: AuthContext,
 ) -&gt; Result&lt;HttpResponse, AppError&gt; {
-    auth.require_permission("settings:write")?;
+    // Server-side check via the SDK — decision is fresh, not cached.
+    auth.require_permission_authoritative(&state, "settings", "write").await?;
     render(&state, "settings.html", &ctx)
 }</pre
     >
+  </div>
+
+  <div style="margin-top:24px; padding-top:16px; border-top:1px solid var(--border-subtle);
+              font-size:11px; font-family:var(--font-mono); color:var(--fg-3); text-align:center">
+    Backed by
+    <a href="https://github.com/RustLangES/vaultaris" style="color:var(--aurora-mint)">vaultaris-sdk</a>
+    <span style="color:var(--fg-4)">v{{ sdk_version }}</span>
   </div>
 </div>
 {% endblock %}

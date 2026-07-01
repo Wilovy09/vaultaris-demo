@@ -271,7 +271,12 @@
           {% if token_iat or token_exp %}
           <div class="claims-grid">
             {% if token_iat %}<div class="claim"><div class="ck">Issued</div><div class="cv">{{ token_iat }}</div></div>{% endif %}
-            {% if token_exp %}<div class="claim"><div class="ck">Expires</div><div class="cv">{{ token_exp }}</div></div>{% endif %}
+            {% if token_exp %}
+            <div class="claim">
+              <div class="ck">Expires in</div>
+              <div class="cv" id="token-countdown" data-exp="{{ token_exp }}">—</div>
+            </div>
+            {% endif %}
             <div class="claim"><div class="ck">Client</div><div class="cv">{{ client_id }}</div></div>
             <div class="claim"><div class="ck">Grant</div><div class="cv">code+PKCE</div></div>
           </div>
@@ -281,5 +286,46 @@
 
     </div>
   </div>
+
+  <!-- Footer strip -->
+  <div style="margin-top:32px; padding-top:16px; border-top:1px solid var(--border-subtle);
+              display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+              gap:8px; font-size:11px; font-family:var(--font-mono); color:var(--fg-3)">
+    <span>
+      Backed by
+      <a href="https://github.com/RustLangES/vaultaris" style="color:var(--aurora-mint)">
+        vaultaris-sdk
+      </a>
+      <span style="color:var(--fg-4)">v{{ sdk_version }}</span>
+    </span>
+    <span>connected to <code>{{ vaultaris_url }}</code></span>
+  </div>
 </div>
+
+<script>
+  // Live token countdown — updates every second.
+  (function () {
+    const el = document.getElementById('token-countdown');
+    if (!el) return;
+    const exp = parseInt(el.dataset.exp, 10);
+    if (!exp) return;
+    const fmt = (s) => {
+      if (s <= 0) return 'expired';
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${sec}s`;
+      return `${sec}s`;
+    };
+    const tick = () => {
+      const remain = exp - Math.floor(Date.now() / 1000);
+      el.textContent = fmt(remain);
+      if (remain <= 0) el.style.color = 'var(--danger)';
+      else if (remain < 60) el.style.color = 'var(--warn)';
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>
 {% endblock %}
